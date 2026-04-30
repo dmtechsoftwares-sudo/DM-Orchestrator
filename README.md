@@ -1,11 +1,34 @@
-# DM-Orchestrator
+<div align="center">
 
-**Sistema de Orquestração Avançada de Modelos de IA**
+```
+ ██████╗ ███╗   ███╗      ██████╗ ██████╗  ██████╗██╗  ██╗
+ ██╔══██╗████╗ ████║     ██╔═══██╗██╔══██╗██╔════╝██║  ██║
+ ██║  ██║██╔████╔██║     ██║   ██║██████╔╝██║     ███████║
+ ██║  ██║██║╚██╔╝██║     ██║   ██║██╔══██╗██║     ██╔══██║
+ ██████╔╝██║ ╚═╝ ██║     ╚██████╔╝██║  ██║╚██████╗██║  ██║
+ ╚═════╝ ╚═╝     ╚═╝      ╚═════╝ ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝
 
-> Uma IA que existe apenas para fazer outras IAs trabalharem juntas.
-> O maestro da orquestra — ele não toca nenhum instrumento, mas sem ele, é só barulho.
+ ███████╗███████╗████████╗██████╗  █████╗ ████████╗ ██████╗ ██████╗
+ ██╔════╝██╔════╝╚══██╔══╝██╔══██╗██╔══██╗╚══██╔══╝██╔═══██╗██╔══██╗
+ █████╗  ███████╗   ██║   ██████╔╝███████║   ██║   ██║   ██║██████╔╝
+ ██╔══╝  ╚════██║   ██║   ██╔══██╗██╔══██║   ██║   ██║   ██║██╔══██╗
+ ███████╗███████║   ██║   ██║  ██║██║  ██║   ██║   ╚██████╔╝██║  ██║
+ ╚══════╝╚══════╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝
+```
 
-**Autor:** Eduardo Muniz Alves | **DM Technology**
+**🎼 Orquestração Avançada de Modelos de IA**
+
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue?logo=python)](https://python.org)
+[![Licença Apache 2.0](https://img.shields.io/badge/Licen%C3%A7a-Apache%202.0-green)](LICENSE)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-2.0.0-orange)](https://github.com/dmtechsoftwares-sudo/DM-Orchestrator/releases)
+[![CI](https://github.com/dmtechsoftwares-sudo/DM-Orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/dmtechsoftwares-sudo/DM-Orchestrator/actions)
+
+*"Uma IA que existe para fazer outras IAs trabalharem juntas."*
+*O maestro — sem ele, a orquestra é só barulho.*
+
+**Autor: Eduardo Muniz Alves | DM Technology**
+
+</div>
 
 ---
 
@@ -15,33 +38,70 @@ O DM-Orchestrator é um framework de orquestração multi-agente que coordena mo
 
 Pense nele como um **sistema operacional para IAs** — gerencia recursos, agenda tarefas, coordena processos e mantém memória compartilhada.
 
-## Arquitetura
+---
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                    DM-Orchestrator                       │
-│                                                          │
-│  ┌──────────┐   ┌──────────┐   ┌───────────────────┐    │
-│  │ Planejador│ → │ Roteador │ → │ Executor DAG      │    │
-│  │          │   │          │   │ (paralelo/camadas) │    │
-│  └──────────┘   └──────────┘   └───────────────────┘    │
-│       ↕              ↕                ↕                  │
-│  ┌──────────┐   ┌──────────┐   ┌───────────────────┐    │
-│  │ Memória  │   │ Registro │   │ Adaptadores de    │    │
-│  │ 3 níveis │   │ de Tools │   │ Modelos (LLMs)    │    │
-│  └──────────┘   └──────────┘   └───────────────────┘    │
-│                      ↕                                   │
-│              ┌──────────────┐                            │
-│              │ MCP Clients  │                            │
-│              │ (STDIO/HTTP) │                            │
-│              └──────────────┘                            │
-└──────────────────────────────────────────────────────────┘
+## 🚀 Início Rápido
+
+```bash
+# Instalar com todas as features
+pip install dm-orchestrator[all]
+
+# Configurar variáveis de ambiente
+cp .env.example .env
+# edite .env com sua OPENAI_API_KEY
+
+# Iniciar API REST
+dm-orchestrator api
+# → http://localhost:8000/docs (Swagger UI)
 ```
 
-## Componentes Principais
+```python
+from dm_orchestrator.execution.executor_dag import Orquestrador
+
+orch = Orquestrador()
+resultado = orch.executar("Pesquise sobre inteligência artificial e escreva um resumo")
+print(resultado.dados)
+```
+
+Via Docker:
+```bash
+cp .env.example .env  # configure OPENAI_API_KEY
+docker compose up -d
+# → API em http://localhost:8000
+```
+
+---
+
+## 🏗️ Arquitetura v2.0
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                       DM-Orchestrator v2                         │
+│                                                                  │
+│  ┌──────────┐   ┌──────────┐   ┌──────────────────────────────┐ │
+│  │ Planner  │──▶│  Router  │──▶│      DAG Executor            │ │
+│  │  (DAG)   │   │ (ReAct)  │   │  Agent₁ ∥ Agent₂ ∥ Agent₃   │ │
+│  └──────────┘   └──────────┘   └──────────────────────────────┘ │
+│       ↕               ↕                      ↕                  │
+│  ┌─────────────────────────┐   ┌─────────────────────────────┐  │
+│  │    Memória 4 camadas    │   │     MCP + Ferramentas        │  │
+│  │  ├── Curto Prazo        │   │  ├── Obsidian REST API       │  │
+│  │  ├── Longo Prazo (LRU)  │   │  ├── Brave/Serp Search      │  │
+│  │  ├── Episódica          │   │  └── Shell (sem injection)   │  │
+│  │  └── Vetorial (ChromaDB)│   └─────────────────────────────┘  │
+│  └─────────────────────────┘                                     │
+│                                                                  │
+│  ┌─────────────────────────────────────────────────────────────┐ │
+│  │  FastAPI REST + WebSocket  │  pydantic-settings  │  .env    │ │
+│  └─────────────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+## 🧩 Componentes Principais
 
 ### Planejador (DecompositorTarefas)
 Decompõe tarefas complexas em sub-tarefas atômicas usando análise de padrões. Reconhece automaticamente tarefas de pesquisa, análise de dados, criação de conteúdo, programação e tarefas multi-etapa.
+**v2:** Detecção real de ciclos no DAG (lança `DependenciaCicloErro` ao invés de loop infinito).
 
 ### Roteador
 Seleciona o agente mais adequado para cada tarefa usando um score composto:
@@ -50,13 +110,31 @@ Seleciona o agente mais adequado para cada tarefa usando um score composto:
 - **Disponibilidade** (30%): inverso da carga atual do agente
 
 ### Executor DAG
-Executa sub-tarefas respeitando dependências, organizadas em um DAG (Directed Acyclic Graph). Tarefas na mesma camada sem dependências mútuas são executadas em paralelo via ThreadPoolExecutor.
+Executa sub-tarefas respeitando dependências, organizadas em um DAG (Directed Acyclic Graph).
+**v2:** ThreadPoolExecutor persistente (singleton), timeout real via `Future.result(timeout=)`.
 
 ### Gerenciador de Memória
-Três níveis de memória inspirados na neurociência:
-- **Curto prazo**: buffer circular para contexto da sessão (tipo RAM)
-- **Longo prazo**: key-value com TTL e LRU eviction (tipo HD)
-- **Episódica**: histórico de execuções com busca por similaridade (tipo diário de bordo)
+Quatro níveis de memória:
+- **Curto prazo**: buffer circular para contexto da sessão
+- **Longo prazo**: key-value com TTL e LRU eviction
+- **Episódica**: histórico de execuções (integrado ao banco vetorial)
+- **Vetorial** ⭐: ChromaDB + embeddings OpenAI para busca semântica real
+
+### Agentes Especializados ⭐ (novo em v2)
+- **ObsidianAgent**: lê/escreve notas, indexa vault, cria graph memory
+- **PesquisaAgent**: Brave Search / SerpAPI / DuckDuckGo com síntese LLM
+- **CodigoAgent**: gera, executa (sandbox segura), debug automático e revisa código
+- **DocumentoAgent**: PDF, MD, TXT, CSV com chunking e RAG
+- **SintesisAgent**: agrega resultados multi-agente em resposta coesa
+
+### API REST + WebSocket ⭐ (novo em v2)
+FastAPI com autenticação por Bearer token:
+- `POST /v1/executar` — executa tarefa (síncrono)
+- `WS   /v1/executar/stream` — streaming de progresso via WebSocket
+- `GET  /v1/ferramentas` — lista schemas de todas as ferramentas
+- `GET  /v1/memoria/estatisticas` — métricas de memória
+- `POST /v1/memoria/buscar` — busca semântica na memória vetorial
+- `GET  /healthz` — health check
 
 ### Cliente MCP
 Implementação completa do Model Context Protocol:

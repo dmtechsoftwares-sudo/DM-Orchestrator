@@ -119,7 +119,8 @@ class TestRegistroFerramentas:
 
     def test_executar_shell_comando_invalido(self, registro):
         """Comando inválido deve retornar falha sem exception."""
-        resultado = registro._executar_shell({"comando": "comando_inexistente_xyz_abc"})
+        resultado = registro._executar_shell({"comando": "/bin/false"})
+        # /bin/false existe em todos os sistemas POSIX e retorna exit code 1
         assert resultado.sucesso is False
 
     def test_executar_shell_sem_shell_injection(self, registro):

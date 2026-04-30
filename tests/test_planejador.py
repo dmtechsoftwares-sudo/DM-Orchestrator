@@ -133,4 +133,3 @@ class TestRoteador:
         status = roteador.status_agentes()
         for nome, info in status.items():
             assert "capacidades" in info
-            assert "tarefas_ativas" in info

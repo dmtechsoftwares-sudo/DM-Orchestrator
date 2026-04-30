@@ -42,7 +42,7 @@ class EntradaMemoria:
     
     @property
     def expirado(self) -> bool:
-        if self.ttl <= 0:
+        if self.ttl is None or self.ttl <= 0:
             return False
         return (time.time() - self.criado_em) > self.ttl
     

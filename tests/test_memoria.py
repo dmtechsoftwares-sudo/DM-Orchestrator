@@ -77,7 +77,7 @@ class TestMemoriaCurtoPrazo:
             t.join()
 
         assert len(erros) == 0
-        assert mem.tamanho == 1000  # Capacidade máxima
+        assert mem.tamanho == 500  # 10 threads × 50 items cada
 
 
 # ===========================================================================
@@ -88,7 +88,7 @@ class TestMemoriaLongoPrazo:
 
     def test_armazenar_e_recuperar(self):
         mem = MemoriaLongoPrazo(capacidade=100)
-        mem.armazenar("minha_chave", {"valor": 42}, ttl=None)
+        mem.guardar("minha_chave", {"valor": 42}, ttl=None)
         resultado = mem.recuperar("minha_chave")
         assert resultado == {"valor": 42}
 
@@ -99,26 +99,26 @@ class TestMemoriaLongoPrazo:
     def test_ttl_expiracao(self):
         """Item com TTL expirado não deve ser retornado."""
         mem = MemoriaLongoPrazo(capacidade=100)
-        mem.armazenar("expiravel", "valor", ttl=0.01)  # 10ms
+        mem.guardar("expiravel", "valor", ttl=0.01)  # 10ms
         time.sleep(0.05)
         assert mem.recuperar("expiravel") is None
 
     def test_ttl_valido(self):
         """Item com TTL futuro deve ser retornado."""
         mem = MemoriaLongoPrazo(capacidade=100)
-        mem.armazenar("valido", "dado", ttl=60)
+        mem.guardar("valido", "dado", ttl=60)
         assert mem.recuperar("valido") == "dado"
 
     def test_capacidade_lru(self):
         """LRU deve remover item menos usado quando capacidade é excedida."""
         mem = MemoriaLongoPrazo(capacidade=3)
-        mem.armazenar("a", 1)
-        mem.armazenar("b", 2)
-        mem.armazenar("c", 3)
+        mem.guardar("a", 1)
+        mem.guardar("b", 2)
+        mem.guardar("c", 3)
         # Acessar 'a' para promovê-lo
         mem.recuperar("a")
         # Adicionar novo item — 'b' deve ser removido (menos recente)
-        mem.armazenar("d", 4)
+        mem.guardar("d", 4)
         assert mem.recuperar("a") == 1
         assert mem.recuperar("c") == 3
         assert mem.recuperar("d") == 4
@@ -127,7 +127,7 @@ class TestMemoriaLongoPrazo:
         """Dados persistidos devem ser carregados corretamente."""
         caminho = str(tmp_path / "mem.json")
         mem1 = MemoriaLongoPrazo(capacidade=100, caminho_persistencia=caminho)
-        mem1.armazenar("chave", {"dado": "importante"}, ttl=3600)
+        mem1.guardar("chave", {"dado": "importante"}, ttl=3600)
         mem1.persistir()
 
         mem2 = MemoriaLongoPrazo(capacidade=100, caminho_persistencia=caminho)
@@ -137,7 +137,7 @@ class TestMemoriaLongoPrazo:
         """persistir() não deve segurar o lock durante I/O."""
         caminho = str(tmp_path / "mem_race.json")
         mem = MemoriaLongoPrazo(capacidade=100, caminho_persistencia=caminho)
-        mem.armazenar("k1", "v1")
+        mem.guardar("k1", "v1")
 
         resultados = {}
         def persistir_e_ler():
@@ -249,5 +249,5 @@ class TestGerenciadorMemoria:
             diretorio_dados=str(tmp_path),
             usar_memoria_vetorial=False,
         )
-        gm.longo_prazo.armazenar("chave", "valor")
+        gm.longo_prazo.guardar("chave", "valor")
         gm.salvar_tudo()  # Não deve lançar erro
