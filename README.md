@@ -1,32 +1,34 @@
 <div align="center">
 
-```
- ██████╗ ███╗   ███╗      ██████╗ ██████╗  ██████╗██╗  ██╗
- ██╔══██╗████╗ ████║     ██╔═══██╗██╔══██╗██╔════╝██║  ██║
- ██║  ██║██╔████╔██║     ██║   ██║██████╔╝██║     ███████║
- ██║  ██║██║╚██╔╝██║     ██║   ██║██╔══██╗██║     ██╔══██║
- ██████╔╝██║ ╚═╝ ██║     ╚██████╔╝██║  ██║╚██████╗██║  ██║
- ╚═════╝ ╚═╝     ╚═╝      ╚═════╝ ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝
+<!-- ═══════════════════════════════════════════════════════════════════
+     DM-ORCHESTRATOR — Banner exclusivo do projeto
+     SVG com gradiente escuro, circuitos eletrônicos, pipeline de agentes
+     e tags de tecnologia — representando a identidade visual do projeto.
+     ════════════════════════════════════════════════════════════════════ -->
+<img src="assets/banner.svg" alt="DM-Orchestrator — Advanced AI Orchestration Framework" width="100%"/>
 
- ███████╗███████╗████████╗██████╗  █████╗ ████████╗ ██████╗ ██████╗
- ██╔════╝██╔════╝╚══██╔══╝██╔══██╗██╔══██╗╚══██╔══╝██╔═══██╗██╔══██╗
- █████╗  ███████╗   ██║   ██████╔╝███████║   ██║   ██║   ██║██████╔╝
- ██╔══╝  ╚════██║   ██║   ██╔══██╗██╔══██║   ██║   ██║   ██║██╔══██╗
- ███████╗███████║   ██║   ██║  ██║██║  ██║   ██║   ╚██████╔╝██║  ██║
- ╚══════╝╚══════╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝
-```
+<br/>
 
-**🎼 Orquestração Avançada de Modelos de IA**
+<!-- Status badges row -->
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-2.0.0-7c3aed?style=for-the-badge&logo=github&logoColor=white)](https://github.com/dmtechsoftwares-sudo/DM-Orchestrator/releases)
+[![Licença Apache 2.0](https://img.shields.io/badge/Licen%C3%A7a-Apache%202.0-16a34a?style=for-the-badge)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/dmtechsoftwares-sudo/DM-Orchestrator/ci.yml?style=for-the-badge&label=CI&logo=github-actions&logoColor=white)](https://github.com/dmtechsoftwares-sudo/DM-Orchestrator/actions)
 
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue?logo=python)](https://python.org)
-[![Licença Apache 2.0](https://img.shields.io/badge/Licen%C3%A7a-Apache%202.0-green)](LICENSE)
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-2.0.0-orange)](https://github.com/dmtechsoftwares-sudo/DM-Orchestrator/releases)
-[![CI](https://github.com/dmtechsoftwares-sudo/DM-Orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/dmtechsoftwares-sudo/DM-Orchestrator/actions)
+<!-- Tech stack badges -->
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![ChromaDB](https://img.shields.io/badge/ChromaDB-e11d48?style=flat-square&logo=database&logoColor=white)](https://www.trychroma.com)
+[![OpenAI](https://img.shields.io/badge/OpenAI-412991?style=flat-square&logo=openai&logoColor=white)](https://platform.openai.com)
+[![Docker](https://img.shields.io/badge/Docker-2496ed?style=flat-square&logo=docker&logoColor=white)](https://hub.docker.com)
+[![MCP](https://img.shields.io/badge/MCP-Protocol-6d28d9?style=flat-square&logo=protocol&logoColor=white)](https://modelcontextprotocol.io)
 
-*"Uma IA que existe para fazer outras IAs trabalharem juntas."*
-*O maestro — sem ele, a orquestra é só barulho.*
+<br/>
 
-**Autor: Eduardo Muniz Alves | DM Technology**
+> **🎼 *"Uma IA que existe para fazer outras IAs trabalharem juntas."***
+>
+> *O maestro — sem ele, a orquestra é só barulho.*
+
+<sub>Desenvolvido por <strong>Eduardo Muniz Alves</strong> — <strong>DM Technology</strong> · v2.0.0</sub>
 
 </div>
 
@@ -221,26 +223,56 @@ ferramentas = orch.registro.listar()
 
 ```
 DM-Orchestrator/
+├── assets/
+│   └── banner.svg                   # Banner exclusivo do projeto
 ├── dm_orchestrator/
-│   ├── __init__.py              # Módulo principal
+│   ├── __init__.py                  # Módulo principal + banner ASCII
+│   ├── __main__.py                  # CLI: dm-orchestrator api | executar
+│   ├── config.py                    # pydantic-settings + .env support
 │   ├── core/
-│   │   └── types.py             # Tipos, protocolos e exceções
+│   │   └── types.py                 # Tipos, protocolos e exceções
 │   ├── memory/
-│   │   └── gerenciador_memoria.py  # Memória 3 níveis
+│   │   ├── gerenciador_memoria.py   # Memória 4 níveis
+│   │   └── memoria_vetorial.py      # ChromaDB + embeddings OpenAI ⭐
 │   ├── planning/
-│   │   └── planejador.py        # Decompositor + Roteador
+│   │   └── planejador.py            # Decompositor + Roteador (cycle-safe)
 │   ├── tools/
-│   │   └── registro_ferramentas.py  # Registry + Model Adapters
+│   │   └── registro_ferramentas.py  # Registry + Model Adapters (no injection)
 │   ├── mcp/
-│   │   └── cliente_mcp.py       # Cliente MCP (STDIO/HTTP)
-│   └── execution/
-│       └── executor_dag.py      # DAG Executor + Orquestrador
+│   │   └── cliente_mcp.py           # Cliente MCP (STDIO/HTTP)
+│   ├── execution/
+│   │   └── executor_dag.py          # DAG Executor + Orquestrador (real timeout)
+│   ├── agents/                      # Agentes especializados ⭐
+│   │   ├── base_agent.py            # AgenteBase ReAct + ciclo de vida
+│   │   ├── obsidian_agent.py        # Obsidian REST API + graph memory
+│   │   ├── pesquisa_agent.py        # Brave Search / SerpAPI / DuckDuckGo
+│   │   ├── codigo_agent.py          # Sandbox Python + auto-debug
+│   │   ├── documento_agent.py       # PDF, MD, TXT, CSV + RAG
+│   │   └── sintese_agent.py         # Agrega resultados multi-agente
+│   ├── api/
+│   │   └── server.py                # FastAPI REST + WebSocket streaming ⭐
+│   ├── models/
+│   │   └── __init__.py              # Modelos Pydantic v2
+│   ├── protocols/
+│   │   └── __init__.py              # Protocolos e interfaces
+│   └── utils/
+│       ├── logging.py               # Logging estruturado ⭐
+│       └── retry.py                 # Retry + exponential backoff ⭐
+├── tests/
+│   ├── test_planejador.py           # DAG, ciclos, roteamento
+│   ├── test_memoria.py              # Todos os níveis de memória
+│   ├── test_registro_ferramentas.py # Decorators, schemas, segurança
+│   ├── test_executor_dag.py         # Timeout real, paralelismo
+│   ├── test_agents.py               # Agentes (Base, Código, Síntese, Doc)
+│   └── test_utils.py                # Logging, retry
 ├── examples/
 │   └── exemplo_basico.py
-├── configs/
-├── tests/
-├── README.md
-├── setup.py
+├── .env.example                     # Template de variáveis de ambiente
+├── .github/workflows/ci.yml         # CI/CD: lint + test + docker build
+├── Dockerfile                       # Multi-stage, non-root
+├── docker-compose.yml               # Orquestrador + ChromaDB
+├── pyproject.toml                   # ruff + mypy + pytest config
+├── setup.py                         # Extras: vector, api, agents, all
 └── LICENSE
 ```
 
