@@ -22,6 +22,10 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Tuple
 from pathlib import Path
 
+from dm_orchestrator.utils.logging import get_logger
+
+log = get_logger(__name__)
+
 
 @dataclass
 class EntradaMemoria:
@@ -277,7 +281,8 @@ class MemoriaEpisodica:
         self._lock = threading.Lock()
         self.max_episodios = max_episodios
         self.caminho = caminho_persistencia
-        
+        self._vetor_memoria: Optional[Any] = None  # Injetado pelo GerenciadorMemoria
+
         if caminho_persistencia:
             self._carregar()
     
@@ -288,14 +293,14 @@ class MemoriaEpisodica:
                   contexto: Optional[Dict] = None) -> str:
         """
         Registra um episódio de execução.
-        
-        "Registrar: anotar o que aconteceu. Porque quem não registra,
-         repete os mesmos erros. E repetir erro é coisa de amador."
+
+        Além de armazenar no log interno, indexa o episódio na
+        memória vetorial (se disponível) para busca semântica futura.
         """
         episodio_id = hashlib.md5(
             f"{tarefa_id}:{time.time()}".encode()
         ).hexdigest()[:12]
-        
+
         episodio = {
             "id": episodio_id,
             "tarefa_id": tarefa_id,
@@ -309,37 +314,72 @@ class MemoriaEpisodica:
             "contexto": contexto or {},
             "timestamp": time.time()
         }
-        
+
         with self._lock:
             self._episodios.append(episodio)
-            
-            # Manter limite
             if len(self._episodios) > self.max_episodios:
                 self._episodios = self._episodios[-self.max_episodios:]
-        
+
+        # Indexar na memória vetorial de forma assíncrona (best-effort)
+        if self._vetor_memoria is not None:
+            try:
+                self._vetor_memoria.adicionar(
+                    texto=descricao,
+                    colecao="episodios",
+                    metadata={
+                        "tarefa_id": tarefa_id,
+                        "agente": agente,
+                        "sucesso": str(sucesso),
+                        "duracao": str(duracao),
+                    },
+                    origem=agente,
+                    id_externo=episodio_id,
+                )
+            except Exception as e:
+                log.debug("Falha ao indexar episódio vetorial: %s", e)
+
         return episodio_id
     
     def buscar_similares(self, descricao: str, top_k: int = 5) -> List[Dict]:
         """
-        Busca episódios similares por palavras-chave na descrição.
-        
-        "Busca por similaridade: encontrar experiências passadas relevantes.
-         Aprender com o passado pra não errar no futuro."
-        
-        Usa TF simples (contagem de palavras em comum) como heurística.
+        Busca episódios similares.
+
+        Delega à MemoriaVetorial se disponível (busca semântica real),
+        caso contrário usa fallback Jaccard sobre palavras.
         """
+        # Tentar busca semântica via vetor
+        if self._vetor_memoria is not None:
+            try:
+                resultados = self._vetor_memoria.buscar(
+                    descricao, colecao="episodios", top_k=top_k
+                )
+                if resultados:
+                    # Re-hidratar dados completos do episódio via tarefa_id
+                    ids_retornados = {r["metadata"].get("tarefa_id") for r in resultados}
+                    with self._lock:
+                        eps_mapa = {
+                            e["tarefa_id"]: e for e in self._episodios
+                            if e["tarefa_id"] in ids_retornados
+                        }
+                    return [
+                        eps_mapa[r["metadata"]["tarefa_id"]]
+                        for r in resultados
+                        if r["metadata"].get("tarefa_id") in eps_mapa
+                    ]
+            except Exception as e:
+                log.warning("Busca vetorial falhou, usando fallback Jaccard: %s", e)
+
+        # Fallback: Jaccard similarity
         palavras_query = set(descricao.lower().split())
-        
         scores = []
         with self._lock:
             for ep in self._episodios:
                 palavras_ep = set(ep["descricao"].lower().split())
-                # Score = Jaccard similarity
                 intersecao = len(palavras_query & palavras_ep)
                 uniao = len(palavras_query | palavras_ep)
                 score = intersecao / uniao if uniao > 0 else 0
                 scores.append((score, ep))
-        
+
         scores.sort(key=lambda x: -x[0])
         return [ep for _, ep in scores[:top_k] if _ > 0]
     
@@ -398,17 +438,19 @@ class MemoriaEpisodica:
 class GerenciadorMemoria:
     """
     Gerenciador central de memória do orquestrador.
-    
-    Coordena os três tipos de memória e fornece interface unificada.
-    
-    "O gerenciador de memória é o hipocampo do sistema.
-     Ele decide o que lembrar, o que esquecer, e o que é importante."
+
+    Coordena quatro tipos de memória:
+    - Curto prazo  : buffer circular (contexto de sessão)
+    - Longo prazo  : key-value com TTL e LRU eviction
+    - Episódica    : histórico de execuções (com busca semântica vetorial)
+    - Vetorial     : embeddings semânticos via ChromaDB
     """
-    
-    def __init__(self, diretorio_dados: str = "./dm_orchestrator_data"):
+
+    def __init__(self, diretorio_dados: str = "./dm_orchestrator_data",
+                 usar_memoria_vetorial: bool = True):
         self.diretorio = Path(diretorio_dados)
         self.diretorio.mkdir(parents=True, exist_ok=True)
-        
+
         self.curto_prazo = MemoriaCurtoPrazo(capacidade=1000)
         self.longo_prazo = MemoriaLongoPrazo(
             capacidade=10000,
@@ -418,6 +460,22 @@ class GerenciadorMemoria:
             max_episodios=5000,
             caminho_persistencia=str(self.diretorio / "memoria_episodica.json")
         )
+
+        # Memória vetorial (opcional — graceful degradation)
+        self.vetorial: Optional[Any] = None
+        if usar_memoria_vetorial:
+            try:
+                from dm_orchestrator.memory.memoria_vetorial import MemoriaVetorial
+                self.vetorial = MemoriaVetorial(
+                    diretorio=str(self.diretorio / "vetorial")
+                )
+                # Injetar referência na memória episódica para busca semântica
+                self.episodica._vetor_memoria = self.vetorial
+                log.info("Memória vetorial ativada")
+            except Exception as e:
+                log.warning("Memória vetorial indisponível: %s", e)
+        else:
+            self.episodica._vetor_memoria = None
     
     def contexto_completo(self, tarefa_descricao: str = "",
                           max_curto_prazo: int = 10,
@@ -449,7 +507,7 @@ class GerenciadorMemoria:
     
     def estatisticas(self) -> Dict[str, Any]:
         """Retorna estatísticas de uso da memória."""
-        return {
+        stats: Dict[str, Any] = {
             "curto_prazo": {
                 "itens": self.curto_prazo.tamanho,
                 "capacidade": self.curto_prazo.capacidade
@@ -462,5 +520,8 @@ class GerenciadorMemoria:
                 "total_episodios": self.episodica.total_episodios,
                 "taxa_sucesso": self.episodica.taxa_sucesso(),
                 "tempo_medio": self.episodica.tempo_medio()
-            }
+            },
         }
+        if self.vetorial is not None:
+            stats["vetorial"] = self.vetorial.estatisticas()
+        return stats
