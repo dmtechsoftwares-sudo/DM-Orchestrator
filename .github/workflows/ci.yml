@@ -1,0 +1,96 @@
+name: DM-Orchestrator CI
+
+on:
+  push:
+    branches: [main, master, develop, "copilot/**"]
+  pull_request:
+    branches: [main, master]
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Lint & Type Check
+  # ---------------------------------------------------------------------------
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Instalar ruff
+        run: pip install ruff>=0.9.0
+
+      - name: Lint — verificar código
+        run: ruff check dm_orchestrator/ tests/
+
+      - name: Lint — verificar formatação
+        run: ruff format --check dm_orchestrator/ tests/
+
+  # ---------------------------------------------------------------------------
+  # Testes
+  # ---------------------------------------------------------------------------
+  test:
+    name: Testes (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Instalar dependências
+        run: |
+          pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Executar testes
+        run: |
+          pytest tests/ \
+            --tb=short \
+            --cov=dm_orchestrator \
+            --cov-report=xml \
+            --cov-report=term-missing \
+            -m "not integration and not slow" \
+            -v
+
+      - name: Upload cobertura
+        uses: codecov/codecov-action@v4
+        if: matrix.python-version == '3.12'
+        with:
+          file: ./coverage.xml
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+  # ---------------------------------------------------------------------------
+  # Build Docker (apenas verificação, sem push)
+  # ---------------------------------------------------------------------------
+  docker-build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build imagem Docker
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: dm-orchestrator:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
