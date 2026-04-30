@@ -11,16 +11,19 @@
 import os
 import json
 import time
+import shlex
 import subprocess
+import inspect
 from typing import Any, Dict, List, Optional, Callable, Union
 from dataclasses import dataclass, field
-
-import sys
-sys.path.insert(0, str(__import__('pathlib').Path(__file__).parent.parent.parent))
 
 from dm_orchestrator.core.types import (
     DefinicaoFerramenta, TipoFerramenta, ResultadoExecucao
 )
+from dm_orchestrator.utils.logging import get_logger
+from dm_orchestrator.utils.retry import retry_with_backoff
+
+log = get_logger(__name__)
 
 
 class RegistroFerramentas:
@@ -72,53 +75,69 @@ class RegistroFerramentas:
             "tempo_total": 0.0
         }
     
-    def registrar_funcao(self, func: Callable,
+    def registrar_funcao(self, func: Optional[Callable] = None,
                          nome: str = None,
                          descricao: str = None) -> Callable:
         """
         Decorador para registrar uma função Python como ferramenta.
-        
-        Uso:
+
+        Suporta uso com e sem argumentos:
+
+            # Sem argumentos
             @registro.registrar_funcao
-            def minha_ferramenta(texto: str) -> str:
-                '''Descrição da ferramenta.'''
-                return texto.upper()
+            def minha_ferramenta(texto: str) -> str: ...
+
+            # Com argumentos
+            @registro.registrar_funcao(nome="custom", descricao="desc")
+            def minha_ferramenta(texto: str) -> str: ...
         """
-        nome_real = nome or func.__name__
-        desc_real = descricao or func.__doc__ or f"Ferramenta: {nome_real}"
-        
-        # Extrair parâmetros da assinatura
-        import inspect
-        sig = inspect.signature(func)
-        params = {}
-        for param_nome, param in sig.parameters.items():
-            tipo_python = param.annotation
-            tipo_json = "string"
-            if tipo_python == int:
-                tipo_json = "integer"
-            elif tipo_python == float:
-                tipo_json = "number"
-            elif tipo_python == bool:
-                tipo_json = "boolean"
-            elif tipo_python == list:
-                tipo_json = "array"
-            elif tipo_python == dict:
-                tipo_json = "object"
-            
-            params[param_nome] = {
-                "type": tipo_json,
-                "description": f"Parâmetro {param_nome}"
-            }
-        
-        self.registrar(
-            nome=nome_real,
-            descricao=desc_real,
-            handler=func,
-            tipo=TipoFerramenta.FUNCAO,
-            parametros=params
-        )
-        
-        return func
+        def _registrar(fn: Callable) -> Callable:
+            nome_real = nome or fn.__name__
+            desc_real = descricao or fn.__doc__ or f"Ferramenta: {nome_real}"
+
+            # Extrair parâmetros da assinatura
+            sig = inspect.signature(fn)
+            params: Dict[str, Any] = {}
+            required_params: List[str] = []
+            for param_nome, param in sig.parameters.items():
+                tipo_python = param.annotation
+                tipo_json = "string"
+                if tipo_python == int:
+                    tipo_json = "integer"
+                elif tipo_python == float:
+                    tipo_json = "number"
+                elif tipo_python == bool:
+                    tipo_json = "boolean"
+                elif tipo_python == list:
+                    tipo_json = "array"
+                elif tipo_python == dict:
+                    tipo_json = "object"
+
+                params[param_nome] = {
+                    "type": tipo_json,
+                    "description": f"Parâmetro {param_nome}"
+                }
+                # Parâmetro sem default → obrigatório
+                if param.default is inspect.Parameter.empty:
+                    required_params.append(param_nome)
+
+            self.registrar(
+                nome=nome_real,
+                descricao=desc_real,
+                handler=fn,
+                tipo=TipoFerramenta.FUNCAO,
+                parametros=params,
+                metadata={"required_params": required_params},
+            )
+            log.debug("Função '%s' registrada como ferramenta", nome_real)
+            return fn
+
+        # Chamado como @registrar_funcao (sem parênteses) — func já é a função
+        if func is not None:
+            return _registrar(func)
+
+        # Chamado como @registrar_funcao(...) — retorna o decorador
+        return _registrar
     
     def executar(self, nome: str, argumentos: Dict[str, Any] = None
                  ) -> ResultadoExecucao:
@@ -199,26 +218,37 @@ class RegistroFerramentas:
     
     def _executar_shell(self, argumentos: Dict) -> ResultadoExecucao:
         """
-        Executa um comando de shell.
-        
-        "Shell: o canivete suíço do programador.
-         Se existe um comando pra isso, por que reinventar a roda?"
+        Executa um comando de shell de forma segura.
+
+        Usa shlex.split() e shell=False para evitar command injection.
+        O argumento 'comando' deve ser uma string com o comando e seus
+        argumentos — shlex tokeniza corretamente aspas e escapes.
         """
-        comando = argumentos.get("comando", "")
+        comando_str = argumentos.get("comando", "")
         timeout = argumentos.get("timeout", 30)
-        
-        if not comando:
+
+        if not comando_str:
             return ResultadoExecucao(
                 sucesso=False,
                 erro="Comando não especificado"
             )
-        
+
+        try:
+            cmd_args = shlex.split(comando_str)
+        except ValueError as e:
+            return ResultadoExecucao(sucesso=False, erro=f"Comando inválido: {e}")
+
+        log.debug("Executando shell: %s", cmd_args)
+
         try:
             resultado = subprocess.run(
-                comando, shell=True, capture_output=True,
-                text=True, timeout=timeout
+                cmd_args,
+                shell=False,          # ← seguro: sem expansão de shell
+                capture_output=True,
+                text=True,
+                timeout=timeout
             )
-            
+
             return ResultadoExecucao(
                 sucesso=resultado.returncode == 0,
                 dados={
@@ -228,7 +258,7 @@ class RegistroFerramentas:
                 },
                 erro=resultado.stderr if resultado.returncode != 0 else None
             )
-            
+
         except subprocess.TimeoutExpired:
             return ResultadoExecucao(
                 sucesso=False,
@@ -288,13 +318,14 @@ class RegistroFerramentas:
     def schema_para_llm(self) -> List[Dict[str, Any]]:
         """
         Retorna schemas de todas as ferramentas no formato
-        compatível com function calling de LLMs.
-        
-        "Traduzir ferramentas pra linguagem de LLM:
-         JSON Schema. A língua franca das IAs."
+        compatível com function calling de LLMs (OpenAI / MCP).
+
+        Parâmetros com default não são marcados como obrigatórios.
         """
         schemas = []
         for f in self._ferramentas.values():
+            # Obter lista de params obrigatórios armazenada no metadata
+            required = f.metadata.get("required_params", list(f.parametros.keys()))
             schemas.append({
                 "type": "function",
                 "function": {
@@ -303,7 +334,7 @@ class RegistroFerramentas:
                     "parameters": {
                         "type": "object",
                         "properties": f.parametros,
-                        "required": list(f.parametros.keys())
+                        "required": required,
                     }
                 }
             })
@@ -360,28 +391,31 @@ class AdaptadorModelo:
                   max_tokens: int = None) -> Dict[str, Any]:
         """
         Envia mensagens para o modelo e retorna a resposta.
-        
-        "Completar: pedir pro modelo pensar.
-         Mandar o contexto e esperar a sabedoria (ou a alucinação)."
+
+        Inclui retry automático com backoff exponencial para erros
+        transitórios (rate-limit 429, timeout, etc.).
         """
-        cliente = self._get_cliente()
-        
-        kwargs = {
-            "model": self.nome,
-            "messages": mensagens,
-            "temperature": temperatura or self.temperatura,
-            "max_tokens": max_tokens or self.max_tokens
-        }
-        
-        if ferramentas:
-            kwargs["tools"] = ferramentas
-            kwargs["tool_choice"] = "auto"
-        
-        try:
+        @retry_with_backoff(
+            max_attempts=4,
+            base_delay=2.0,
+            exceptions=(Exception,),
+        )
+        def _chamar() -> Dict[str, Any]:
+            cliente = self._get_cliente()
+            kwargs: Dict[str, Any] = {
+                "model": self.nome,
+                "messages": mensagens,
+                "temperature": temperatura if temperatura is not None else self.temperatura,
+                "max_tokens": max_tokens or self.max_tokens
+            }
+
+            if ferramentas:
+                kwargs["tools"] = ferramentas
+                kwargs["tool_choice"] = "auto"
+
             resposta = cliente.chat.completions.create(**kwargs)
-            
             escolha = resposta.choices[0]
-            resultado = {
+            resultado: Dict[str, Any] = {
                 "conteudo": escolha.message.content or "",
                 "role": escolha.message.role,
                 "finish_reason": escolha.finish_reason,
@@ -391,20 +425,23 @@ class AdaptadorModelo:
                     "total": resposta.usage.total_tokens
                 }
             }
-            
-            # Processar tool calls se houver
+
             if escolha.message.tool_calls:
-                resultado["tool_calls"] = []
-                for tc in escolha.message.tool_calls:
-                    resultado["tool_calls"].append({
+                resultado["tool_calls"] = [
+                    {
                         "id": tc.id,
                         "nome": tc.function.name,
                         "argumentos": json.loads(tc.function.arguments)
-                    })
-            
+                    }
+                    for tc in escolha.message.tool_calls
+                ]
+
             return resultado
-            
+
+        try:
+            return _chamar()
         except Exception as e:
+            log.error("Falha ao chamar modelo '%s': %s", self.nome, e)
             return {
                 "conteudo": "",
                 "erro": str(e),

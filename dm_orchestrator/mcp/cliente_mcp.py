@@ -221,23 +221,21 @@ class TransporteSTDIO:
 class TransporteHTTP:
     """
     Transporte HTTP/SSE para comunicação com servidores MCP remotos.
-    
+
     Usa HTTP POST para enviar requisições e opcionalmente
     Server-Sent Events para streaming.
-    
-    "HTTP: o protocolo da web. Se funciona pro browser,
-     funciona pra MCP. Simples assim."
     """
-    
+
     def __init__(self, url: str, headers: Dict[str, str] = None,
                  timeout: float = 30.0):
         self.url = url.rstrip('/')
         self.headers = headers or {}
         self.timeout = timeout
         self._session_id: Optional[str] = None
+        self._conectado: bool = False   # ← flag de estado, sem chamada HTTP
     
     def conectar(self) -> bool:
-        """Verifica conectividade com o servidor."""
+        """Verifica conectividade com o servidor e define o flag de estado."""
         if not TEM_REQUESTS:
             return False
         try:
@@ -246,8 +244,10 @@ class TransporteHTTP:
                 headers=self.headers,
                 timeout=5
             )
-            return resp.status_code in (200, 404)  # 404 = server existe mas sem /health
+            self._conectado = resp.status_code in (200, 404)
+            return self._conectado
         except requests.ConnectionError:
+            self._conectado = False
             return False
     
     def enviar(self, metodo: str, params: Dict = None,
@@ -287,6 +287,7 @@ class TransporteHTTP:
                 self._session_id = resp.headers["Mcp-Session-Id"]
             
             if resp.status_code == 200:
+                self._conectado = True
                 return resp.json()
             return None
             
@@ -319,10 +320,12 @@ class TransporteHTTP:
     def desconectar(self) -> None:
         """Encerra a sessão."""
         self._session_id = None
-    
+        self._conectado = False
+
     @property
     def conectado(self) -> bool:
-        return self._session_id is not None or self.conectar()
+        """Retorna o estado de conexão sem fazer requisição HTTP."""
+        return self._conectado
 
 
 class ClienteMCP:

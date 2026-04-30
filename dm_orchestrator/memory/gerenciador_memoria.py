@@ -210,18 +210,28 @@ class MemoriaLongoPrazo:
             return len(expirados)
     
     def persistir(self) -> None:
-        """Salva a memória em disco."""
+        """
+        Salva a memória em disco sem segurar o lock durante I/O.
+
+        Copia os dados enquanto segura o lock (operação rápida),
+        libera o lock, e então escreve em disco (operação lenta).
+        Evita bloquear leituras/escritas simultâneas durante o flush.
+        """
         if not self.caminho:
             return
+
+        # Fase 1 — copiar dados com lock (rápido)
         with self._lock:
-            dados = {}
-            for chave, entrada in self._store.items():
-                if not entrada.expirado:
-                    dados[chave] = entrada.to_dict()
-            
-            Path(self.caminho).parent.mkdir(parents=True, exist_ok=True)
-            with open(self.caminho, 'w', encoding='utf-8') as f:
-                json.dump(dados, f, ensure_ascii=False, indent=2, default=str)
+            dados = {
+                chave: entrada.to_dict()
+                for chave, entrada in self._store.items()
+                if not entrada.expirado
+            }
+
+        # Fase 2 — escrever em disco sem lock (lento)
+        Path(self.caminho).parent.mkdir(parents=True, exist_ok=True)
+        with open(self.caminho, 'w', encoding='utf-8') as f:
+            json.dump(dados, f, ensure_ascii=False, indent=2, default=str)
     
     def _carregar(self) -> None:
         """Carrega memória do disco."""
@@ -415,20 +425,21 @@ class GerenciadorMemoria:
         """
         Monta o contexto completo para uma tarefa, combinando
         os três tipos de memória.
-        
-        "Contexto completo: tudo que o agente precisa saber
-         pra tomar a melhor decisão possível."
+
+        O histórico de curto prazo é incluído tanto como lista raw
+        quanto como string formatada pronta para prompt de LLM.
         """
-        contexto = {
+        contexto: Dict[str, Any] = {
             "historico_recente": self.curto_prazo.ultimos(max_curto_prazo),
+            "historico_formatado": self.curto_prazo.contexto_para_prompt(max_curto_prazo),
             "episodios_similares": [],
             "taxa_sucesso_geral": self.episodica.taxa_sucesso()
         }
-        
+
         if tarefa_descricao:
             contexto["episodios_similares"] = \
                 self.episodica.buscar_similares(tarefa_descricao, max_episodios)
-        
+
         return contexto
     
     def salvar_tudo(self) -> None:

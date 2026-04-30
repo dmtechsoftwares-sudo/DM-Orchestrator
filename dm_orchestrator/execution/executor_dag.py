@@ -17,12 +17,9 @@ import time
 import json
 import threading
 import traceback
-from concurrent.futures import ThreadPoolExecutor, as_completed, Future
+from concurrent.futures import ThreadPoolExecutor, as_completed, Future, wait, FIRST_COMPLETED
 from typing import Any, Dict, List, Optional, Callable, Tuple
 from dataclasses import dataclass, field
-
-import sys
-sys.path.insert(0, str(__import__('pathlib').Path(__file__).parent.parent.parent))
 
 from dm_orchestrator.core.types import (
     Tarefa, StatusTarefa, PrioridadeTarefa,
@@ -38,136 +35,126 @@ from dm_orchestrator.tools.registro_ferramentas import (
     RegistroFerramentas, AdaptadorModelo
 )
 from dm_orchestrator.mcp.cliente_mcp import ClienteMCP
+from dm_orchestrator.utils.logging import get_logger
+
+log = get_logger(__name__)
 
 
 class ExecutorDAG:
     """
     Executor de tarefas organizadas em DAG (Directed Acyclic Graph).
-    
+
     Executa tarefas respeitando dependências, com paralelismo
-    controlado por camadas. Tarefas na mesma camada sem dependências
-    mútuas são executadas em paralelo.
-    
-    "DAG Executor: o gerente de projetos perfeito.
-     Sabe a ordem certa, paraleliza o que pode, e nunca perde o controle."
+    controlado por camadas. Tarefas na mesma camada são executadas
+    em paralelo via um ThreadPoolExecutor persistente.
+
+    Timeout real: cada tarefa é submetida com prazo; se exceder,
+    o Future é cancelado (se ainda não iniciado) e o resultado
+    é marcado como TarefaTimeoutErro.
     """
-    
+
     def __init__(self, max_workers: int = 10):
         self.max_workers = max_workers
         self._tarefas: Dict[str, Tarefa] = {}
         self._resultados: Dict[str, ResultadoExecucao] = {}
-        self._handlers: Dict[str, Callable] = {}
         self._lock = threading.Lock()
-        self._executor_pool: Optional[ThreadPoolExecutor] = None
-    
+        # Pool persistente — criado uma vez, reutilizado entre execuções
+        self._executor_pool = ThreadPoolExecutor(
+            max_workers=max_workers,
+            thread_name_prefix="dm_dag_worker",
+        )
+
     def executar_plano(self, plano: PlanoExecucao,
                        handler_tarefa: Callable[[Tarefa], ResultadoExecucao],
                        callback_progresso: Callable[[str, float], None] = None
                        ) -> Dict[str, ResultadoExecucao]:
         """
-        Executa um plano de execução completo.
-        
-        Processa camada por camada:
-        1. Para cada camada, executa todas as tarefas em paralelo
-        2. Aguarda conclusão de todas as tarefas da camada
-        3. Propaga resultados para a próxima camada
-        4. Repete até concluir todas as camadas
-        
-        "Executar plano: transformar teoria em prática.
-         Camada por camada, tarefa por tarefa, até o fim."
+        Executa um plano de execução completo, camada por camada.
+
+        Cada camada é executada em paralelo. O timeout por tarefa é
+        aplicado via `Future.result(timeout=...)`, garantindo que tarefas
+        travadas não bloqueiem o executor indefinidamente.
         """
-        # Registrar todas as tarefas
         for tarefa in plano.sub_tarefas:
             self._tarefas[tarefa.id] = tarefa
-        
+
         total_tarefas = len(plano.sub_tarefas)
         tarefas_concluidas = 0
-        
-        self._executor_pool = ThreadPoolExecutor(max_workers=self.max_workers)
-        
-        try:
-            for idx_camada, camada in enumerate(plano.ordem_execucao):
-                # Executar todas as tarefas desta camada em paralelo
-                futures: Dict[Future, str] = {}
-                
-                for tarefa_id in camada:
-                    if tarefa_id not in self._tarefas:
-                        continue
-                    
-                    tarefa = self._tarefas[tarefa_id]
-                    tarefa.status = StatusTarefa.EXECUTANDO
-                    tarefa.iniciado_em = time.time()
-                    
-                    # Injetar resultados das dependências no contexto
-                    self._injetar_contexto_dependencias(tarefa)
-                    
-                    future = self._executor_pool.submit(
-                        self._executar_com_timeout, handler_tarefa, tarefa
-                    )
-                    futures[future] = tarefa_id
-                
-                # Aguardar conclusão de todas as tarefas da camada
-                for future in as_completed(futures):
-                    tarefa_id = futures[future]
-                    tarefa = self._tarefas[tarefa_id]
-                    
-                    try:
-                        resultado = future.result()
-                        
-                        with self._lock:
-                            self._resultados[tarefa_id] = resultado
-                        
-                        if resultado.sucesso:
-                            tarefa.status = StatusTarefa.CONCLUIDA
-                            tarefa.saida = resultado.dados
-                        else:
-                            tarefa.status = StatusTarefa.FALHA
-                            tarefa.erro = resultado.erro
-                        
-                    except Exception as e:
+
+        log.info(
+            "Iniciando execução do plano: %d sub-tarefas, %d camadas",
+            total_tarefas, plano.profundidade,
+        )
+
+        for idx_camada, camada in enumerate(plano.ordem_execucao):
+            futures: Dict[Future, str] = {}
+
+            for tarefa_id in camada:
+                if tarefa_id not in self._tarefas:
+                    continue
+
+                tarefa = self._tarefas[tarefa_id]
+                tarefa.status = StatusTarefa.EXECUTANDO
+                tarefa.iniciado_em = time.time()
+
+                self._injetar_contexto_dependencias(tarefa)
+
+                future = self._executor_pool.submit(handler_tarefa, tarefa)
+                futures[future] = tarefa_id
+                log.debug("Tarefa '%s' submetida (camada %d)", tarefa_id[:8], idx_camada)
+
+            # Aguardar cada future com timeout real
+            for future, tarefa_id in futures.items():
+                tarefa = self._tarefas[tarefa_id]
+                try:
+                    resultado = future.result(timeout=tarefa.timeout_segundos)
+
+                    with self._lock:
+                        self._resultados[tarefa_id] = resultado
+
+                    if resultado.sucesso:
+                        tarefa.status = StatusTarefa.CONCLUIDA
+                        tarefa.saida = resultado.dados
+                    else:
                         tarefa.status = StatusTarefa.FALHA
-                        tarefa.erro = str(e)
-                        
-                        with self._lock:
-                            self._resultados[tarefa_id] = ResultadoExecucao(
-                                sucesso=False, erro=str(e)
-                            )
-                    
-                    tarefa.concluido_em = time.time()
-                    tarefas_concluidas += 1
-                    
-                    # Callback de progresso
-                    if callback_progresso:
-                        progresso = tarefas_concluidas / total_tarefas
-                        callback_progresso(tarefa_id, progresso)
-        
-        finally:
-            self._executor_pool.shutdown(wait=False)
-        
+                        tarefa.erro = resultado.erro
+                        log.warning("Tarefa '%s' falhou: %s", tarefa_id[:8], resultado.erro)
+
+                except TimeoutError:
+                    future.cancel()
+                    tarefa.status = StatusTarefa.TIMEOUT
+                    tarefa.erro = f"Timeout após {tarefa.timeout_segundos}s"
+                    log.error("Tarefa '%s' excedeu timeout de %.1fs",
+                              tarefa_id[:8], tarefa.timeout_segundos)
+                    with self._lock:
+                        self._resultados[tarefa_id] = ResultadoExecucao(
+                            sucesso=False,
+                            erro=tarefa.erro,
+                            tempo_execucao=tarefa.timeout_segundos,
+                        )
+
+                except Exception as e:
+                    tarefa.status = StatusTarefa.FALHA
+                    tarefa.erro = str(e)
+                    log.error("Tarefa '%s' levantou exceção: %s", tarefa_id[:8], e,
+                              exc_info=True)
+                    with self._lock:
+                        self._resultados[tarefa_id] = ResultadoExecucao(
+                            sucesso=False, erro=str(e)
+                        )
+
+                tarefa.concluido_em = time.time()
+                tarefas_concluidas += 1
+
+                if callback_progresso:
+                    progresso = tarefas_concluidas / total_tarefas
+                    callback_progresso(tarefa_id, progresso)
+
         return self._resultados.copy()
-    
-    def _executar_com_timeout(self, handler: Callable,
-                               tarefa: Tarefa) -> ResultadoExecucao:
-        """Executa tarefa com controle de timeout."""
-        inicio = time.time()
-        
-        try:
-            resultado = handler(tarefa)
-            return resultado
-            
-        except Exception as e:
-            tempo = time.time() - inicio
-            if tempo >= tarefa.timeout_segundos:
-                return ResultadoExecucao(
-                    sucesso=False,
-                    erro=f"Timeout após {tempo:.1f}s",
-                    tempo_execucao=tempo
-                )
-            return ResultadoExecucao(
-                sucesso=False,
-                erro=f"Erro na execução: {str(e)}",
-                tempo_execucao=tempo
-            )
+
+    def shutdown(self, wait: bool = True) -> None:
+        """Encerra o pool de threads."""
+        self._executor_pool.shutdown(wait=wait)
     
     def _injetar_contexto_dependencias(self, tarefa: Tarefa) -> None:
         """Injeta resultados das dependências no contexto da tarefa."""
@@ -207,14 +194,8 @@ class Orquestrador:
     """
     
     def __init__(self, config: Dict[str, Any] = None):
-        """
-        Inicializa o orquestrador com todos os componentes.
-        
-        "Inicializar: montar a orquestra. Cada músico no seu lugar,
-         cada instrumento afinado, tudo pronto pra tocar."
-        """
         config = config or {}
-        
+
         # Componentes principais
         self.memoria = GerenciadorMemoria(
             diretorio_dados=config.get("diretorio_dados", "./dm_orch_data")
@@ -225,31 +206,33 @@ class Orquestrador:
         self.executor = ExecutorDAG(
             max_workers=config.get("max_workers", 10)
         )
-        
+
         # Clientes MCP
         self._clientes_mcp: Dict[str, ClienteMCP] = {}
-        
+
         # Modelo padrão
         self.modelo = AdaptadorModelo(
             nome=config.get("modelo", "gpt-4.1-mini"),
             temperatura=config.get("temperatura", 0.7)
         )
-        
+
         # Agentes registrados e seus handlers
         self._agentes: Dict[str, Callable] = {}
-        
+
         # Configuração
         self._config = config
-        
+
         # Registrar ferramentas built-in
         self._registrar_ferramentas_builtin()
-        
+
         # Registrar agente padrão
         self.roteador.registrar_agente(
             "agente_geral",
             capacidades=["texto", "codigo", "analise", "pesquisa"],
             max_concorrencia=5
         )
+        log.info("DM-Orchestrator v2.0.0 inicializado. Modelo: %s",
+                 config.get("modelo", "gpt-4.1-mini"))
     
     def _registrar_ferramentas_builtin(self) -> None:
         """
@@ -652,7 +635,13 @@ class Orquestrador:
             f"- {f.nome}: {f.descricao}"
             for f in self.registro.listar()
         )
-        
+
+        historico = contexto.get("historico_formatado", "")
+        historico_section = (
+            f"\nHistórico recente:\n{historico}\n"
+            if historico else ""
+        )
+
         prompt = f"""Você é o DM-Orchestrator, um sistema de orquestração de IA
 desenvolvido por Eduardo Muniz Alves na DM Technology.
 
@@ -662,18 +651,17 @@ e forneça uma resposta completa ao final.
 
 Ferramentas disponíveis:
 {ferramentas_lista}
-
+{historico_section}
 Taxa de sucesso histórica: {contexto.get('taxa_sucesso_geral', 0):.0%}
 """
-        
-        # Adicionar episódios similares se houver
+
         episodios = contexto.get("episodios_similares", [])
         if episodios:
             prompt += "\nExperiências anteriores similares:\n"
             for ep in episodios[:3]:
                 status = "sucesso" if ep["sucesso"] else "falha"
                 prompt += f"- {ep['descricao'][:100]} → {status}\n"
-        
+
         return prompt
     
     def _callback_progresso(self, tarefa_id: str, progresso: float) -> None:
@@ -698,7 +686,14 @@ Taxa de sucesso histórica: {contexto.get('taxa_sucesso_geral', 0):.0%}
         }
     
     def encerrar(self) -> None:
-        """Encerra todos os componentes."""
-        for cliente in self._clientes_mcp.values():
-            cliente.encerrar()
+        """Encerra todos os componentes graciosamente."""
+        log.info("Encerrando DM-Orchestrator...")
+        for nome, cliente in self._clientes_mcp.items():
+            try:
+                cliente.encerrar()
+                log.debug("Cliente MCP '%s' encerrado", nome)
+            except Exception as e:
+                log.warning("Erro ao encerrar cliente MCP '%s': %s", nome, e)
         self.memoria.salvar_tudo()
+        self.executor.shutdown(wait=True)
+        log.info("DM-Orchestrator encerrado.")
