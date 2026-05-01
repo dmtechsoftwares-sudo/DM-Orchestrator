@@ -39,6 +39,15 @@ from dm_orchestrator.utils.logging import get_logger
 
 log = get_logger(__name__)
 
+# Imports opcionais dos novos componentes (evitam circular imports ao usar lazy)
+def _get_planejador_llm():
+    from dm_orchestrator.planning.planejador_llm import PlanejadorLLM
+    return PlanejadorLLM
+
+def _get_loop_reflexao():
+    from dm_orchestrator.execution.reflexao import LoopAutoReflexao
+    return LoopAutoReflexao
+
 
 class ExecutorDAG:
     """
@@ -200,7 +209,6 @@ class Orquestrador:
         self.memoria = GerenciadorMemoria(
             diretorio_dados=config.get("diretorio_dados", "./dm_orch_data")
         )
-        self.planejador = DecompositorTarefas()
         self.roteador = Roteador()
         self.registro = RegistroFerramentas()
         self.executor = ExecutorDAG(
@@ -222,6 +230,32 @@ class Orquestrador:
         # Configuração
         self._config = config
 
+        # Planejador: LLM ou regex (padrão)
+        usar_llm_planner = config.get("usar_llm_planner", False)
+        if usar_llm_planner:
+            PlanejadorLLM = _get_planejador_llm()
+            self.planejador = PlanejadorLLM(
+                modelo=self.modelo,
+                temperatura=config.get("temperatura_planejador", 0.2),
+            )
+            log.info("Planejador LLM ativado")
+        else:
+            self.planejador = DecompositorTarefas()
+
+        # Loop de auto-reflexão (opcional)
+        self._reflexao = None
+        if config.get("reflexao", False):
+            LoopAutoReflexao = _get_loop_reflexao()
+            self._reflexao = LoopAutoReflexao(
+                modelo=self.modelo,
+                max_ciclos=config.get("reflexao_max_ciclos", 2),
+                score_minimo=config.get("reflexao_score_minimo", 0.7),
+            )
+            log.info(
+                "Loop de auto-reflexão ativado (max_ciclos=%d)",
+                config.get("reflexao_max_ciclos", 2),
+            )
+
         # Registrar ferramentas built-in
         self._registrar_ferramentas_builtin()
 
@@ -231,7 +265,7 @@ class Orquestrador:
             capacidades=["texto", "codigo", "analise", "pesquisa"],
             max_concorrencia=5
         )
-        log.info("DM-Orchestrator v2.0.0 inicializado. Modelo: %s",
+        log.info("DM-Orchestrator v3.0.0 inicializado. Modelo: %s",
                  config.get("modelo", "gpt-4.1-mini"))
     
     def _registrar_ferramentas_builtin(self) -> None:
@@ -566,28 +600,80 @@ class Orquestrador:
     def _executar_planejado(self, tarefa: Tarefa) -> ResultadoExecucao:
         """
         Executa tarefa com decomposição e execução DAG.
-        
+
+        Quando o loop de auto-reflexão está ativo, avalia se o objetivo
+        foi atingido após a execução e re-planeja se necessário.
+
         "Planejado: quando a tarefa é grande demais pra um agente só.
          Divide, conquista, e junta os pedaços."
         """
-        # Decompor tarefa
-        plano = self.planejador.decompor(tarefa)
-        
-        self.memoria.curto_prazo.adicionar(
-            f"Plano criado: {plano.total_sub_tarefas} sub-tarefas, "
-            f"{plano.profundidade} camadas",
-            tipo="planejamento", origem="planejador"
-        )
-        
-        # Executar plano via DAG
-        resultados = self.executor.executar_plano(
-            plano,
-            handler_tarefa=lambda t: self._executar_direto(t),
-            callback_progresso=self._callback_progresso
-        )
-        
-        # Agregar resultados
-        return self._agregar_resultados(plano, resultados)
+        ciclo = 1
+        descricao_atual = tarefa.descricao
+        resultado_final: Optional[ResultadoExecucao] = None
+
+        while True:
+            # Decompor tarefa (LLM ou regex, dependendo da config)
+            plano = self.planejador.decompor(tarefa)
+
+            self.memoria.curto_prazo.adicionar(
+                f"Plano criado: {plano.total_sub_tarefas} sub-tarefas, "
+                f"{plano.profundidade} camadas",
+                tipo="planejamento", origem="planejador"
+            )
+
+            # Executar plano via DAG
+            resultados = self.executor.executar_plano(
+                plano,
+                handler_tarefa=lambda t: self._executar_direto(t),
+                callback_progresso=self._callback_progresso
+            )
+
+            resultado_final = self._agregar_resultados(plano, resultados)
+
+            # --- Auto-reflexão (se habilitada) ---
+            if self._reflexao is not None:
+                resultados_dict = {
+                    tid: {
+                        "sucesso": r.sucesso,
+                        "dados": r.dados,
+                        "erro": r.erro,
+                    }
+                    for tid, r in resultados.items()
+                }
+                avaliacao = self._reflexao.avaliar(
+                    objetivo=descricao_atual,
+                    resultados=resultados_dict,
+                    ciclo=ciclo,
+                )
+
+                log.info(
+                    "Reflexão ciclo %d: satisfeito=%s, score=%.2f",
+                    ciclo, avaliacao.satisfeito, avaliacao.score,
+                )
+
+                # Registrar avaliação nos metadados do resultado
+                resultado_final.metadata["reflexao"] = avaliacao.to_dict()
+
+                if self._reflexao.precisa_replanejar(avaliacao) and avaliacao.acoes_sugeridas:
+                    # Re-planejar combinando lacunas identificadas
+                    nova_descricao = (
+                        f"{descricao_atual} — atenção às lacunas: "
+                        + "; ".join(avaliacao.lacunas[:3])
+                    )
+                    tarefa = Tarefa(
+                        descricao=nova_descricao,
+                        contexto=tarefa.contexto.copy(),
+                    )
+                    ciclo += 1
+                    self.memoria.curto_prazo.adicionar(
+                        f"Re-planejamento ciclo {ciclo}: {nova_descricao[:80]}",
+                        tipo="reflexao", origem="reflexao"
+                    )
+                    continue
+
+            break
+
+        return resultado_final
     
     def _agregar_resultados(self, plano: PlanoExecucao,
                             resultados: Dict[str, ResultadoExecucao]

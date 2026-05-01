@@ -33,30 +33,37 @@
 # =============================================================================
 
 """
-DM-Orchestrator v2.0.0
+DM-Orchestrator v3.0.0
 Sistema de Orquestração Avançada de Modelos de IA
 
 Uma IA maestro que coordena outras IAs:
 
-  Arquitetura v2.0:
+  Arquitetura v3.0:
   ┌──────────────────────────────────────────────────────────────────┐
   │                       DM-Orchestrator                            │
   │                                                                  │
-  │  ┌──────────┐   ┌──────────┐   ┌──────────────────────────────┐ │
-  │  │ Planner  │──▶│  Router  │──▶│      DAG Executor            │ │
-  │  │  (DAG)   │   │ (ReAct)  │   │  Agent₁ ∥ Agent₂ ∥ Agent₃   │ │
-  │  └──────────┘   └──────────┘   └──────────────────────────────┘ │
-  │       ↕               ↕                      ↕                  │
-  │  ┌─────────────────────────┐   ┌─────────────────────────────┐  │
-  │  │    Memória 4 camadas    │   │     MCP Servers              │  │
-  │  │  ├── Curto Prazo        │   │  ├── Obsidian REST API       │  │
-  │  │  ├── Longo Prazo (LRU)  │   │  ├── Brave Search           │  │
-  │  │  ├── Episódica          │   │  └── Ferramentas Customizadas│  │
-  │  │  └── Vetorial (ChromaDB)│   └─────────────────────────────┘  │
+  │  ┌─────────────┐  ┌──────────┐  ┌──────────────────────────────┐│
+  │  │Planner(LLM) │─▶│  Router  │─▶│      DAG Executor            ││
+  │  │  + fallback │  │ (ReAct)  │  │  Agent₁ ∥ Agent₂ ∥ Agent₃   ││
+  │  └─────────────┘  └──────────┘  └──────────────────────────────┘│
+  │        ↕               ↕                      ↕                  │
+  │  ┌─────────────────────────┐  ┌─────────────────────────────┐   │
+  │  │  Auto-Reflexão (ReAct)  │  │     MCP Servers             │   │
+  │  │  ├── Avaliação LLM      │  │  ├── Obsidian REST API      │   │
+  │  │  ├── Re-planejamento    │  │  ├── Brave Search            │   │
+  │  │  └── Score / Lacunas    │  │  └── Ferramentas Custom     │   │
+  │  └─────────────────────────┘  └─────────────────────────────┘   │
+  │                                                                  │
+  │  ┌─────────────────────────┐  ┌─────────────────────────────┐   │
+  │  │    Memória 4 camadas    │  │  Plugin Loader              │   │
+  │  │  ├── Curto Prazo        │  │  ├── Agentes Externos .py   │   │
+  │  │  ├── Longo Prazo (LRU)  │  │  ├── Hot-Reload             │   │
+  │  │  ├── Episódica          │  │  └── Registry Dinâmico      │   │
+  │  │  └── Vetorial (ChromaDB)│  └─────────────────────────────┘   │
   │  └─────────────────────────┘                                     │
   │                                                                  │
   │  Agentes: ObsidianAgent | PesquisaAgent | CodigoAgent |          │
-  │           DocumentoAgent | SintesisAgent                         │
+  │           DocumentoAgent | SintesisAgent | GitHubAgent           │
   └──────────────────────────────────────────────────────────────────┘
 
 Início rápido:
@@ -65,7 +72,7 @@ Início rápido:
     dm-orchestrator api           # http://localhost:8000/docs
 """
 
-__version__ = "2.0.0"
+__version__ = "3.0.0"
 __author__ = "Eduardo Muniz Alves"
 __company__ = "DM Technology"
 __email__ = "contato@dmtechnology.com.br"
