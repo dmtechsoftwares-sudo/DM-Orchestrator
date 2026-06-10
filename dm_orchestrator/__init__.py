@@ -1,34 +1,80 @@
+#!/usr/bin/env python3
+# =============================================================================
+#
+#   ██████╗ ███╗   ███╗      ██████╗ ██████╗  ██████╗██╗  ██╗
+#   ██╔══██╗████╗ ████║     ██╔═══██╗██╔══██╗██╔════╝██║  ██║
+#   ██║  ██║██╔████╔██║     ██║   ██║██████╔╝██║     ███████║
+#   ██║  ██║██║╚██╔╝██║     ██║   ██║██╔══██╗██║     ██╔══██║
+#   ██████╔╝██║ ╚═╝ ██║     ╚██████╔╝██║  ██║╚██████╗██║  ██║
+#   ╚═════╝ ╚═╝     ╚═╝      ╚═════╝ ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝
+#
+#   ███████╗███████╗████████╗██████╗  █████╗ ████████╗ ██████╗ ██████╗
+#   ██╔════╝██╔════╝╚══██╔══╝██╔══██╗██╔══██╗╚══██╔══╝██╔═══██╗██╔══██╗
+#   █████╗  ███████╗   ██║   ██████╔╝███████║   ██║   ██║   ██║██████╔╝
+#   ██╔══╝  ╚════██║   ██║   ██╔══██╗██╔══██║   ██║   ██║   ██║██╔══██╗
+#   ███████╗███████║   ██║   ██║  ██║██║  ██║   ██║   ╚██████╔╝██║  ██║
+#   ╚══════╝╚══════╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝
+#
+#   ╔═══════════════════════════════════════════════════════════════╗
+#   ║  🎼  Orquestração Avançada de Modelos de IA  🤖              ║
+#   ║                                                               ║
+#   ║  Planner ➜ Router ➜ DAG ➜ [Agent₁ ∥ Agent₂ ∥ Agent₃]        ║
+#   ║                    ↕           ↕                              ║
+#   ║              MemóriaVetorial  MCP Server                      ║
+#   ║                                                               ║
+#   ║  "Uma IA que existe para fazer outras IAs trabalharem juntas" ║
+#   ║   O maestro — sem ele, a orquestra é só barulho.             ║
+#   ╚═══════════════════════════════════════════════════════════════╝
+#
+#   Autor : Eduardo Muniz Alves
+#   Org   : DM Technology
+#   Versão: 2.0.0
+#   Licença: Apache 2.0
+# =============================================================================
+
 """
-DM-Orchestrator: Sistema de Orquestração Avançada de Modelos de IA
-===================================================================
+DM-Orchestrator v3.0.0
+Sistema de Orquestração Avançada de Modelos de IA
 
-Autor: Eduardo Muniz Alves | DM Technology
+Uma IA maestro que coordena outras IAs:
 
-Um orquestrador que coordena múltiplos agentes, modelos e ferramentas
-para executar qualquer tipo de tarefa. Implementa o protocolo MCP
-(Model Context Protocol) e padrões avançados de orquestração multi-agente.
+  Arquitetura v3.0:
+  ┌──────────────────────────────────────────────────────────────────┐
+  │                       DM-Orchestrator                            │
+  │                                                                  │
+  │  ┌─────────────┐  ┌──────────┐  ┌──────────────────────────────┐│
+  │  │Planner(LLM) │─▶│  Router  │─▶│      DAG Executor            ││
+  │  │  + fallback │  │ (ReAct)  │  │  Agent₁ ∥ Agent₂ ∥ Agent₃   ││
+  │  └─────────────┘  └──────────┘  └──────────────────────────────┘│
+  │        ↕               ↕                      ↕                  │
+  │  ┌─────────────────────────┐  ┌─────────────────────────────┐   │
+  │  │  Auto-Reflexão (ReAct)  │  │     MCP Servers             │   │
+  │  │  ├── Avaliação LLM      │  │  ├── Obsidian REST API      │   │
+  │  │  ├── Re-planejamento    │  │  ├── Brave Search            │   │
+  │  │  └── Score / Lacunas    │  │  └── Ferramentas Custom     │   │
+  │  └─────────────────────────┘  └─────────────────────────────┘   │
+  │                                                                  │
+  │  ┌─────────────────────────┐  ┌─────────────────────────────┐   │
+  │  │    Memória 4 camadas    │  │  Plugin Loader              │   │
+  │  │  ├── Curto Prazo        │  │  ├── Agentes Externos .py   │   │
+  │  │  ├── Longo Prazo (LRU)  │  │  ├── Hot-Reload             │   │
+  │  │  ├── Episódica          │  │  └── Registry Dinâmico      │   │
+  │  │  └── Vetorial (ChromaDB)│  └─────────────────────────────┘   │
+  │  └─────────────────────────┘                                     │
+  │                                                                  │
+  │  Agentes: ObsidianAgent | PesquisaAgent | CodigoAgent |          │
+  │           DocumentoAgent | SintesisAgent | GitHubAgent           │
+  └──────────────────────────────────────────────────────────────────┘
 
-"Uma IA que existe apenas para fazer outras IAs trabalharem juntas.
- O maestro da orquestra. Ele não toca nenhum instrumento,
- mas sem ele, é só barulho."
-
-Arquitetura:
-    ┌─────────────────────────────────────────────┐
-    │              DM-Orchestrator                │
-    │  ┌─────────┐  ┌──────────┐  ┌───────────┐  │
-    │  │ Planner │→ │ Router   │→ │ Executor  │  │
-    │  └─────────┘  └──────────┘  └───────────┘  │
-    │       ↕            ↕             ↕          │
-    │  ┌─────────┐  ┌──────────┐  ┌───────────┐  │
-    │  │ Memory  │  │  Tools   │  │  Models   │  │
-    │  └─────────┘  └──────────┘  └───────────┘  │
-    │                    ↕                        │
-    │            ┌──────────────┐                 │
-    │            │ MCP Servers  │                 │
-    │            └──────────────┘                 │
-    └─────────────────────────────────────────────┘
+Início rápido:
+    pip install dm-orchestrator[all]
+    cp .env.example .env          # configure OPENAI_API_KEY
+    dm-orchestrator api           # http://localhost:8000/docs
 """
 
-__version__ = "1.0.0"
+__version__ = "3.0.0"
 __author__ = "Eduardo Muniz Alves"
 __company__ = "DM Technology"
+__email__ = "contato@dmtechnology.com.br"
+__license__ = "Apache-2.0"
+__url__ = "https://github.com/dmtechsoftwares-sudo/DM-Orchestrator"

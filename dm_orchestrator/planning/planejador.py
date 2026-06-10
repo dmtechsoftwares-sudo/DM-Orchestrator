@@ -8,19 +8,19 @@
 #  Todo problema grande é só um monte de problemas pequenos disfarçados."
 # =============================================================================
 
-import json
 import time
 import re
 from typing import Any, Dict, List, Optional, Tuple
 from dataclasses import dataclass, field
 
-import sys
-sys.path.insert(0, str(__import__('pathlib').Path(__file__).parent.parent.parent))
-
 from dm_orchestrator.core.types import (
     Tarefa, StatusTarefa, PrioridadeTarefa,
-    ResultadoExecucao, DefinicaoFerramenta, ConfiguracaoModelo
+    ResultadoExecucao, DefinicaoFerramenta, ConfiguracaoModelo,
+    DependenciaCicloErro,
 )
+from dm_orchestrator.utils.logging import get_logger
+
+log = get_logger(__name__)
 
 
 @dataclass
@@ -113,6 +113,7 @@ class DecompositorTarefas:
         """
         # Tentar identificar padrão
         padrao_id, padrao = self._identificar_padrao(tarefa.descricao)
+        log.debug("Padrão identificado: %s", padrao_id or "atomico")
         
         if padrao_id == "multi_etapa":
             sub_tarefas = self._extrair_etapas_do_texto(tarefa)
@@ -224,46 +225,44 @@ class DecompositorTarefas:
     
     def _ordenacao_topologica(self, tarefas: List[Tarefa]) -> List[List[str]]:
         """
-        Ordena tarefas em camadas de execução paralela.
-        
+        Ordena tarefas em camadas de execução paralela (algoritmo de Kahn).
+
         Retorna lista de camadas, onde cada camada contém IDs de
         tarefas que podem ser executadas em paralelo.
-        
-        "Ordenação topológica: descobrir a ordem certa de fazer as coisas.
-         Não dá pra pintar a parede antes de construir."
+
+        Lança DependenciaCicloErro se houver ciclo no DAG.
         """
-        # Mapear IDs para tarefas
         mapa = {t.id: t for t in tarefas}
         ids_validos = set(mapa.keys())
-        
-        # Grau de entrada (número de dependências)
-        grau_entrada = {}
+
+        grau_entrada: Dict[str, int] = {}
         for t in tarefas:
             deps_validas = [d for d in t.dependencias if d in ids_validos]
             grau_entrada[t.id] = len(deps_validas)
-        
-        # BFS por camadas (algoritmo de Kahn)
-        camadas = []
+
+        camadas: List[List[str]] = []
         restantes = set(mapa.keys())
-        
+
         while restantes:
-            # Encontrar tarefas sem dependências pendentes
             camada = [tid for tid in restantes if grau_entrada.get(tid, 0) == 0]
-            
+
             if not camada:
-                # Ciclo detectado — forçar execução das restantes
-                camada = list(restantes)
-            
+                # Ciclo detectado — nenhuma tarefa sem dependência pendente
+                raise DependenciaCicloErro(
+                    f"Ciclo detectado no DAG de tarefas. "
+                    f"Tarefas envolvidas: {sorted(restantes)}"
+                )
+
             camadas.append(camada)
-            
-            # Remover da fila e atualizar graus
+
             for tid in camada:
                 restantes.discard(tid)
-                # Reduzir grau das tarefas que dependem desta
                 for t in tarefas:
                     if tid in t.dependencias and t.id in restantes:
                         grau_entrada[t.id] = max(0, grau_entrada[t.id] - 1)
-        
+
+        log.debug("Ordenação topológica: %d camadas para %d tarefas",
+                  len(camadas), len(tarefas))
         return camadas
 
 

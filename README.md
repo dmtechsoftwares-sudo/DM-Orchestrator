@@ -1,11 +1,36 @@
-# DM-Orchestrator
+<div align="center">
 
-**Sistema de Orquestração Avançada de Modelos de IA**
+<!-- ═══════════════════════════════════════════════════════════════════
+     DM-ORCHESTRATOR — Banner exclusivo do projeto
+     SVG com gradiente escuro, circuitos eletrônicos, pipeline de agentes
+     e tags de tecnologia — representando a identidade visual do projeto.
+     ════════════════════════════════════════════════════════════════════ -->
+<img src="assets/banner.svg" alt="DM-Orchestrator — Advanced AI Orchestration Framework" width="100%"/>
 
-> Uma IA que existe apenas para fazer outras IAs trabalharem juntas.
-> O maestro da orquestra — ele não toca nenhum instrumento, mas sem ele, é só barulho.
+<br/>
 
-**Autor:** Eduardo Muniz Alves | **DM Technology**
+<!-- Status badges row -->
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-2.0.0-7c3aed?style=for-the-badge&logo=github&logoColor=white)](https://github.com/dmtechsoftwares-sudo/DM-Orchestrator/releases)
+[![Licença Apache 2.0](https://img.shields.io/badge/Licen%C3%A7a-Apache%202.0-16a34a?style=for-the-badge)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/dmtechsoftwares-sudo/DM-Orchestrator/ci.yml?style=for-the-badge&label=CI&logo=github-actions&logoColor=white)](https://github.com/dmtechsoftwares-sudo/DM-Orchestrator/actions)
+
+<!-- Tech stack badges -->
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![ChromaDB](https://img.shields.io/badge/ChromaDB-e11d48?style=flat-square&logo=database&logoColor=white)](https://www.trychroma.com)
+[![OpenAI](https://img.shields.io/badge/OpenAI-412991?style=flat-square&logo=openai&logoColor=white)](https://platform.openai.com)
+[![Docker](https://img.shields.io/badge/Docker-2496ed?style=flat-square&logo=docker&logoColor=white)](https://hub.docker.com)
+[![MCP](https://img.shields.io/badge/MCP-Protocol-6d28d9?style=flat-square&logo=protocol&logoColor=white)](https://modelcontextprotocol.io)
+
+<br/>
+
+> **🎼 *"Uma IA que existe para fazer outras IAs trabalharem juntas."***
+>
+> *O maestro — sem ele, a orquestra é só barulho.*
+
+<sub>Desenvolvido por <strong>Eduardo Muniz Alves</strong> — <strong>DM Technology</strong> · v2.0.0</sub>
+
+</div>
 
 ---
 
@@ -15,33 +40,70 @@ O DM-Orchestrator é um framework de orquestração multi-agente que coordena mo
 
 Pense nele como um **sistema operacional para IAs** — gerencia recursos, agenda tarefas, coordena processos e mantém memória compartilhada.
 
-## Arquitetura
+---
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                    DM-Orchestrator                       │
-│                                                          │
-│  ┌──────────┐   ┌──────────┐   ┌───────────────────┐    │
-│  │ Planejador│ → │ Roteador │ → │ Executor DAG      │    │
-│  │          │   │          │   │ (paralelo/camadas) │    │
-│  └──────────┘   └──────────┘   └───────────────────┘    │
-│       ↕              ↕                ↕                  │
-│  ┌──────────┐   ┌──────────┐   ┌───────────────────┐    │
-│  │ Memória  │   │ Registro │   │ Adaptadores de    │    │
-│  │ 3 níveis │   │ de Tools │   │ Modelos (LLMs)    │    │
-│  └──────────┘   └──────────┘   └───────────────────┘    │
-│                      ↕                                   │
-│              ┌──────────────┐                            │
-│              │ MCP Clients  │                            │
-│              │ (STDIO/HTTP) │                            │
-│              └──────────────┘                            │
-└──────────────────────────────────────────────────────────┘
+## 🚀 Início Rápido
+
+```bash
+# Instalar com todas as features
+pip install dm-orchestrator[all]
+
+# Configurar variáveis de ambiente
+cp .env.example .env
+# edite .env com sua OPENAI_API_KEY
+
+# Iniciar API REST
+dm-orchestrator api
+# → http://localhost:8000/docs (Swagger UI)
 ```
 
-## Componentes Principais
+```python
+from dm_orchestrator.execution.executor_dag import Orquestrador
+
+orch = Orquestrador()
+resultado = orch.executar("Pesquise sobre inteligência artificial e escreva um resumo")
+print(resultado.dados)
+```
+
+Via Docker:
+```bash
+cp .env.example .env  # configure OPENAI_API_KEY
+docker compose up -d
+# → API em http://localhost:8000
+```
+
+---
+
+## 🏗️ Arquitetura v2.0
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                       DM-Orchestrator v2                         │
+│                                                                  │
+│  ┌──────────┐   ┌──────────┐   ┌──────────────────────────────┐ │
+│  │ Planner  │──▶│  Router  │──▶│      DAG Executor            │ │
+│  │  (DAG)   │   │ (ReAct)  │   │  Agent₁ ∥ Agent₂ ∥ Agent₃   │ │
+│  └──────────┘   └──────────┘   └──────────────────────────────┘ │
+│       ↕               ↕                      ↕                  │
+│  ┌─────────────────────────┐   ┌─────────────────────────────┐  │
+│  │    Memória 4 camadas    │   │     MCP + Ferramentas        │  │
+│  │  ├── Curto Prazo        │   │  ├── Obsidian REST API       │  │
+│  │  ├── Longo Prazo (LRU)  │   │  ├── Brave/Serp Search      │  │
+│  │  ├── Episódica          │   │  └── Shell (sem injection)   │  │
+│  │  └── Vetorial (ChromaDB)│   └─────────────────────────────┘  │
+│  └─────────────────────────┘                                     │
+│                                                                  │
+│  ┌─────────────────────────────────────────────────────────────┐ │
+│  │  FastAPI REST + WebSocket  │  pydantic-settings  │  .env    │ │
+│  └─────────────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+## 🧩 Componentes Principais
 
 ### Planejador (DecompositorTarefas)
 Decompõe tarefas complexas em sub-tarefas atômicas usando análise de padrões. Reconhece automaticamente tarefas de pesquisa, análise de dados, criação de conteúdo, programação e tarefas multi-etapa.
+**v2:** Detecção real de ciclos no DAG (lança `DependenciaCicloErro` ao invés de loop infinito).
 
 ### Roteador
 Seleciona o agente mais adequado para cada tarefa usando um score composto:
@@ -50,13 +112,31 @@ Seleciona o agente mais adequado para cada tarefa usando um score composto:
 - **Disponibilidade** (30%): inverso da carga atual do agente
 
 ### Executor DAG
-Executa sub-tarefas respeitando dependências, organizadas em um DAG (Directed Acyclic Graph). Tarefas na mesma camada sem dependências mútuas são executadas em paralelo via ThreadPoolExecutor.
+Executa sub-tarefas respeitando dependências, organizadas em um DAG (Directed Acyclic Graph).
+**v2:** ThreadPoolExecutor persistente (singleton), timeout real via `Future.result(timeout=)`.
 
 ### Gerenciador de Memória
-Três níveis de memória inspirados na neurociência:
-- **Curto prazo**: buffer circular para contexto da sessão (tipo RAM)
-- **Longo prazo**: key-value com TTL e LRU eviction (tipo HD)
-- **Episódica**: histórico de execuções com busca por similaridade (tipo diário de bordo)
+Quatro níveis de memória:
+- **Curto prazo**: buffer circular para contexto da sessão
+- **Longo prazo**: key-value com TTL e LRU eviction
+- **Episódica**: histórico de execuções (integrado ao banco vetorial)
+- **Vetorial** ⭐: ChromaDB + embeddings OpenAI para busca semântica real
+
+### Agentes Especializados ⭐ (novo em v2)
+- **ObsidianAgent**: lê/escreve notas, indexa vault, cria graph memory
+- **PesquisaAgent**: Brave Search / SerpAPI / DuckDuckGo com síntese LLM
+- **CodigoAgent**: gera, executa (sandbox segura), debug automático e revisa código
+- **DocumentoAgent**: PDF, MD, TXT, CSV com chunking e RAG
+- **SintesisAgent**: agrega resultados multi-agente em resposta coesa
+
+### API REST + WebSocket ⭐ (novo em v2)
+FastAPI com autenticação por Bearer token:
+- `POST /v1/executar` — executa tarefa (síncrono)
+- `WS   /v1/executar/stream` — streaming de progresso via WebSocket
+- `GET  /v1/ferramentas` — lista schemas de todas as ferramentas
+- `GET  /v1/memoria/estatisticas` — métricas de memória
+- `POST /v1/memoria/buscar` — busca semântica na memória vetorial
+- `GET  /healthz` — health check
 
 ### Cliente MCP
 Implementação completa do Model Context Protocol:
@@ -143,26 +223,56 @@ ferramentas = orch.registro.listar()
 
 ```
 DM-Orchestrator/
+├── assets/
+│   └── banner.svg                   # Banner exclusivo do projeto
 ├── dm_orchestrator/
-│   ├── __init__.py              # Módulo principal
+│   ├── __init__.py                  # Módulo principal + banner ASCII
+│   ├── __main__.py                  # CLI: dm-orchestrator api | executar
+│   ├── config.py                    # pydantic-settings + .env support
 │   ├── core/
-│   │   └── types.py             # Tipos, protocolos e exceções
+│   │   └── types.py                 # Tipos, protocolos e exceções
 │   ├── memory/
-│   │   └── gerenciador_memoria.py  # Memória 3 níveis
+│   │   ├── gerenciador_memoria.py   # Memória 4 níveis
+│   │   └── memoria_vetorial.py      # ChromaDB + embeddings OpenAI ⭐
 │   ├── planning/
-│   │   └── planejador.py        # Decompositor + Roteador
+│   │   └── planejador.py            # Decompositor + Roteador (cycle-safe)
 │   ├── tools/
-│   │   └── registro_ferramentas.py  # Registry + Model Adapters
+│   │   └── registro_ferramentas.py  # Registry + Model Adapters (no injection)
 │   ├── mcp/
-│   │   └── cliente_mcp.py       # Cliente MCP (STDIO/HTTP)
-│   └── execution/
-│       └── executor_dag.py      # DAG Executor + Orquestrador
+│   │   └── cliente_mcp.py           # Cliente MCP (STDIO/HTTP)
+│   ├── execution/
+│   │   └── executor_dag.py          # DAG Executor + Orquestrador (real timeout)
+│   ├── agents/                      # Agentes especializados ⭐
+│   │   ├── base_agent.py            # AgenteBase ReAct + ciclo de vida
+│   │   ├── obsidian_agent.py        # Obsidian REST API + graph memory
+│   │   ├── pesquisa_agent.py        # Brave Search / SerpAPI / DuckDuckGo
+│   │   ├── codigo_agent.py          # Sandbox Python + auto-debug
+│   │   ├── documento_agent.py       # PDF, MD, TXT, CSV + RAG
+│   │   └── sintese_agent.py         # Agrega resultados multi-agente
+│   ├── api/
+│   │   └── server.py                # FastAPI REST + WebSocket streaming ⭐
+│   ├── models/
+│   │   └── __init__.py              # Modelos Pydantic v2
+│   ├── protocols/
+│   │   └── __init__.py              # Protocolos e interfaces
+│   └── utils/
+│       ├── logging.py               # Logging estruturado ⭐
+│       └── retry.py                 # Retry + exponential backoff ⭐
+├── tests/
+│   ├── test_planejador.py           # DAG, ciclos, roteamento
+│   ├── test_memoria.py              # Todos os níveis de memória
+│   ├── test_registro_ferramentas.py # Decorators, schemas, segurança
+│   ├── test_executor_dag.py         # Timeout real, paralelismo
+│   ├── test_agents.py               # Agentes (Base, Código, Síntese, Doc)
+│   └── test_utils.py                # Logging, retry
 ├── examples/
 │   └── exemplo_basico.py
-├── configs/
-├── tests/
-├── README.md
-├── setup.py
+├── .env.example                     # Template de variáveis de ambiente
+├── .github/workflows/ci.yml         # CI/CD: lint + test + docker build
+├── Dockerfile                       # Multi-stage, non-root
+├── docker-compose.yml               # Orquestrador + ChromaDB
+├── pyproject.toml                   # ruff + mypy + pytest config
+├── setup.py                         # Extras: vector, api, agents, all
 └── LICENSE
 ```
 

@@ -1,0 +1,89 @@
+# =============================================================================
+# DM-Orchestrator — Docker Compose
+# =============================================================================
+# Inicia o ambiente completo:
+#   - DM-Orchestrator API
+#   - ChromaDB (memória vetorial persistente)
+#
+# Uso:
+#   cp .env.example .env   # Preencher com suas chaves
+#   docker compose up -d
+#   # API disponível em: http://localhost:8000
+#   # Docs Swagger:      http://localhost:8000/docs
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # ChromaDB — Banco de Dados Vetorial
+  # ---------------------------------------------------------------------------
+  chromadb:
+    image: chromadb/chroma:0.6.3
+    restart: unless-stopped
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+    environment:
+      - CHROMA_SERVER_HOST=0.0.0.0
+      - CHROMA_SERVER_HTTP_PORT=8000
+      - ANONYMIZED_TELEMETRY=false
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # DM-Orchestrator API
+  # ---------------------------------------------------------------------------
+  dm-orchestrator:
+    build:
+      context: .
+      target: production
+    restart: unless-stopped
+    ports:
+      - "${DM_API_PORT:-8000}:8000"
+    volumes:
+      - orch_data:/data
+    environment:
+      # LLM
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - DM_MODEL=${DM_MODEL:-gpt-4.1-mini}
+      # Execução
+      - DM_DATA_DIR=/data
+      - DM_MAX_WORKERS=10
+      # Memória Vetorial — usar ChromaDB standalone
+      - DM_VECTOR_MEMORY=true
+      # API
+      - DM_API_KEY=${DM_API_KEY:-}
+      - DM_API_HOST=0.0.0.0
+      - DM_API_PORT=8000
+      # Logging
+      - DM_LOG_LEVEL=${DM_LOG_LEVEL:-INFO}
+      - DM_LOG_JSON=true
+      # Obsidian
+      - OBSIDIAN_HOST=${OBSIDIAN_HOST:-https://host.docker.internal:27124}
+      - OBSIDIAN_KEY=${OBSIDIAN_KEY:-}
+      # Busca
+      - BRAVE_API_KEY=${BRAVE_API_KEY:-}
+      - SERPAPI_KEY=${SERPAPI_KEY:-}
+    depends_on:
+      chromadb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  chroma_data:
+    name: dm_chroma_data
+  orch_data:
+    name: dm_orchestrator_data
+
+networks:
+  default:
+    name: dm_network
